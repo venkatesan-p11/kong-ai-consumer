@@ -12,38 +12,38 @@ permissions:
   pull-requests: write
 
 jobs:
-  request:
+  onboarding:
+    name: AI Gateway Consumer Onboarding
     runs-on: ubuntu-latest
 
     steps:
       # Step 1: Checkout repository
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       # Step 2: Save GitHub Issue body
-      - name: Write issue body
+      - name: Save Issue Body
         env:
-          BODY: ${{ github.event.issue.body }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          printf '%s' "$BODY" > /tmp/issue-body.txt
+          printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
 
-      # Step 3: Retrieve existing Consumer Groups
-      - name: List existing groups
-        if: github.event.action == 'opened'
-        continue-on-error: true
+      # Step 3: Verify PR token
+      - name: Verify PR Token
         env:
-          ISSUE_BODY_FILE: /tmp/issue-body.txt
-          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_TOKEN: ${{ secrets.PR_TOKEN }}
         run: |
-          python scripts/list_groups.py > /tmp/groups.txt
-          gh issue comment "$ISSUE_NUMBER" \
-            --body-file /tmp/groups.txt
+          if [ -z "$PR_TOKEN" ]; then
+            echo "ERROR: PR_TOKEN secret is missing"
+            exit 1
+          fi
 
-      # Step 4: Update selected environment JSON
-      - name: Update selected contract
+          echo "PR_TOKEN is configured"
+
+      # Step 4: Update environment JSON
+      - name: Update Environment Contract
         id: contract
         env:
           ISSUE_BODY_FILE: /tmp/issue-body.txt
@@ -51,18 +51,47 @@ jobs:
           python scripts/update_contract.py
 
       # Step 5: Create Pull Request
-      - name: Create pull request
+      - name: Create Pull Request
+        id: create_pr
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.PR_TOKEN }}
+          base: main
           branch: onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
           title: "AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}"
           body: |
             Automated Kong AI Gateway Consumer onboarding.
 
+            Issue: #${{ github.event.issue.number }}
+
             Environment: ${{ steps.contract.outputs.environment }}
 
-            Review the JSON configuration and Terraform plan
-            before merging.
+            Terraform Plan must pass before merging.
+
+            Closes #${{ github.event.issue.number }}
+
           commit-message: "Add AI Gateway Consumer onboarding"
+
+      # Step 6: Enable automatic PR merge
+      - name: Enable Auto Merge
+        if: steps.create_pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+        run: |
+          gh pr merge "$PR_NUMBER" \
+            --auto \
+            --squash \
+            --delete-branch
+
+      # Step 7: Display result
+      - name: Show Onboarding Result
+        env:
+          TARGET_ENV: ${{ steps.contract.outputs.environment }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+        run: |
+          echo "Environment: $TARGET_ENV"
+          echo "Pull Request: $PR_NUMBER"
+          echo "Onboarding workflow completed"

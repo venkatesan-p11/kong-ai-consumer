@@ -1,77 +1,186 @@
 name: Terraform workspace deployment
+
 on:
   pull_request:
-    paths: ['environments/**','terraform/**','modules/**']
+    branches:
+      - main
+    paths:
+      - "environments/**"
+      - "terraform/**"
+      - "modules/**"
+
   push:
-    branches: [main]
-    paths: ['environments/**','terraform/**','modules/**']
-  workflow_dispatch:
-    inputs:
-      environment:
-        description: Target environment
-        required: true
-        type: choice
-        options: [dev, qa, preprod, prod]
+    branches:
+      - main
+    paths:
+      - "environments/**"
+      - "terraform/**"
+      - "modules/**"
+
 permissions:
   contents: read
+
 jobs:
+
+  # Step 1: Detect changed environment
   changed:
+    name: Detect Environment
     runs-on: ubuntu-latest
+
     outputs:
       environments: ${{ steps.select.outputs.environments }}
+
     steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - name: Select affected environments
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Changed Environment
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
-          MANUAL_ENV: ${{ inputs.environment }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           python scripts/changed_envs.py
+
+  # Step 2: Terraform deployment
   terraform:
+    name: Terraform ${{ matrix.environment }}
+
     needs: changed
+
     if: needs.changed.outputs.environments != '[]'
+
     strategy:
       fail-fast: false
       matrix:
         environment: ${{ fromJson(needs.changed.outputs.environments) }}
-    runs-on: [self-hosted, linux, kong-terraform]
+
+    runs-on:
+      - self-hosted
+      - linux
+      - kong-terraform
+
     environment: ${{ matrix.environment }}
+
     concurrency:
       group: terraform-local-state-${{ matrix.environment }}
       cancel-in-progress: false
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - name: Initialize and select persistent workspace
-        working-directory: terraform
+
+      # Step 1: Checkout
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Step 2: Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      # Step 3: Verify configuration
+      - name: Verify Environment Configuration
         env:
           STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
-        run: |
-          test -n "$STATE_ROOT" || { echo 'Set persistent STATE_ROOT variable'; exit 1; }
-          mkdir -p "$STATE_ROOT"
-          terraform init -input=false -backend-config="path=$STATE_ROOT/terraform.tfstate" -backend-config="workspace_dir=$STATE_ROOT/workspaces"
-          terraform workspace select "$TF_WORKSPACE" || terraform workspace new "$TF_WORKSPACE"
-      - name: Terraform plan
-        working-directory: terraform
-        env:
-          STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
           KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+        run: |
+          set -euo pipefail
+
+          test -n "$STATE_ROOT" || {
+            echo "STATE_ROOT missing"
+            exit 1
+          }
+
+          test -n "$KONNECT_TOKEN" || {
+            echo "KONNECT_TOKEN missing"
+            exit 1
+          }
+
+          test -n "$KONNECT_SERVER_URL" || {
+            echo "KONNECT_SERVER_URL missing"
+            exit 1
+          }
+
+      # Step 4: Initialize Terraform
+      - name: Terraform Init
+        env:
+          STATE_ROOT: ${{ vars.STATE_ROOT }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$STATE_ROOT/workspaces"
+
+          terraform init -input=false \
+            -backend-config="path=$STATE_ROOT/terraform.tfstate" \
+            -backend-config="workspace_dir=$STATE_ROOT/workspaces"
+
+      # Step 5: Select Terraform workspace
+      - name: Select Terraform Workspace
+        env:
+          TARGET_ENV: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+
+          terraform workspace select -or-create "$TARGET_ENV"
+
+          echo "Selected workspace:"
+          terraform workspace show
+
+          test "$(terraform workspace show)" = "$TARGET_ENV"
+
+      # Step 6: Validate Terraform
+      - name: Terraform Validate
         run: |
           terraform validate
-          terraform plan -input=false -var-file="../environments/${TF_WORKSPACE}/onboarding.json" -out=tfplan
-      - name: Terraform apply after merge and approval
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        working-directory: terraform
+
+      # Step 7: Verify providers
+      - name: Terraform Providers
+        run: |
+          terraform providers
+
+      # Step 8: Terraform Plan
+      - name: Terraform Plan
         env:
-          STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
+          TARGET_ENV: ${{ matrix.environment }}
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
           KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
-        run: terraform apply -input=false tfplan
+        run: |
+          set -euo pipefail
+
+          terraform plan \
+            -input=false \
+            -var-file="../environments/${TARGET_ENV}/onboarding.json" \
+            -out=tfplan
+
+      # Step 9: Display Terraform Plan
+      - name: Show Terraform Plan
+        run: |
+          terraform show -no-color tfplan
+
+      # Step 10: Terraform Apply after merge
+      - name: Terraform Apply
+        if: |
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+
+        env:
+          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+        run: |
+          set -euo pipefail
+
+          terraform apply \
+            -input=false \
+            tfplan
+
+      # Step 11: Verify workspace
+      - name: Verify Workspace
+        run: |
+          terraform workspace show
