@@ -1,0 +1,57 @@
+name: Approve onboarding from Outlook
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Approved GitHub Issue number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Find onboarding PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+
+          [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || exit 1
+
+          BRANCH="onboarding/issue-${ISSUE_NUMBER}"
+
+          PR_NUMBER=$(gh pr list \
+            --state open \
+            --base main \
+            --head "$BRANCH" \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No matching onboarding PR found"
+            exit 1
+          fi
+
+          echo "number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Enable PR Auto-Merge
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr merge "$PR_NUMBER" \
+            --auto \
+            --squash \
+            --delete-branch
