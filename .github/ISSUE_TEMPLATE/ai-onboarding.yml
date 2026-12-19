@@ -30,12 +30,6 @@ body:
   - type: input
     id: group_name
     attributes: {label: Group name (for create)}
-  - type: dropdown
-    id: existing_group
-    attributes:
-      label: Existing Consumer Group
-      description: Select an existing group from Konnect
-      options:
-        - test
-    validations:
-      required: false
+  - type: input
+    id: existing_group_id
+    attributes: {label: Existing group UUID (for existing)}
