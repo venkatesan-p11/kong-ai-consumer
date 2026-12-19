@@ -7,7 +7,7 @@ body:
     attributes:
       label: Environment
       description: Select the target environment
-      options: [dev, qa, preprod, prod,None]
+      options: [dev, qa, preprod, prod]
     validations: {required: true}
   - type: input
     id: gateway_id
@@ -31,7 +31,7 @@ body:
     validations: {required: true}
   - type: dropdown
     id: group_action
-    attributes: {label: Group action, options: [existing, create, none]}
+    attributes: {label: Group action, options: [existing, create]}
     validations: {required: true}
   - type: input
     id: group_name
