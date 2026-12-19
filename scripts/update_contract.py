@@ -9,7 +9,10 @@ import urllib.parse
 from pathlib import Path
 
 
-# GitHub Issue Form fields
+# --------------------------------------------------
+# 1. GitHub Issue Form fields
+# --------------------------------------------------
+
 FIELDS = {
     "Environment": "environment",
     "Consumer name": "consumer_name",
@@ -25,13 +28,15 @@ ENVIRONMENTS = ("dev", "qa", "preprod", "prod")
 
 
 # --------------------------------------------------
-# 1. Parse GitHub Issue
+# 2. Parse GitHub Issue body
 # --------------------------------------------------
 
 def parse(body):
-    out = {}
+
+    result = {}
 
     for label, key in FIELDS.items():
+
         pattern = (
             r"(?m)^### "
             + re.escape(label)
@@ -42,20 +47,21 @@ def parse(body):
 
         value = match.group(1).strip() if match else ""
 
-        out[key] = (
+        result[key] = (
             "" if value == "_No response_" else value
         )
 
-    return out
+    return result
 
 
 # --------------------------------------------------
-# 2. Get existing Consumer Group UUID from Konnect
+# 3. Retrieve existing Consumer Group UUID
 # --------------------------------------------------
 
 def get_existing_group_id(gateway_id, group_name):
 
     token = os.environ.get("KONNECT_TOKEN", "")
+
     base_url = os.environ.get(
         "KONNECT_SERVER_URL", ""
     ).rstrip("/")
@@ -65,7 +71,7 @@ def get_existing_group_id(gateway_id, group_name):
 
     if not base_url.startswith("https://"):
         raise ValueError(
-            "KONNECT_SERVER_URL must be a valid HTTPS URL"
+            "KONNECT_SERVER_URL must use HTTPS"
         )
 
     url = (
@@ -98,14 +104,37 @@ def get_existing_group_id(gateway_id, group_name):
             request,
             timeout=30
         ) as response:
-            result = json.load(response)
 
-        groups = result.get("data")
+            data = json.load(response)
+
+        groups = data.get("data")
 
         if not isinstance(groups, list):
             raise ValueError(
                 "Invalid Consumer Group API response"
             )
 
+        # Corrected syntax
         for group in groups:
-            if group.get("name") == group_name
+
+            if group.get("name") == group_name:
+                matches.append(group)
+
+        # Handle pagination
+        next_url = (
+            data.get("next")
+            or (data.get("links") or {}).get("next")
+        )
+
+        if next_url:
+
+            url = urllib.parse.urljoin(
+                base_url + "/",
+                next_url
+            )
+
+            parsed_url = urllib.parse.urlparse(url)
+            parsed_base = urllib.parse.urlparse(base_url)
+
+            if (
+            
