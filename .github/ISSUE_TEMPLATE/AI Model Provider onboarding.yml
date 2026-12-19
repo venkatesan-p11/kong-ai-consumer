@@ -1,20 +1,37 @@
-ame: AI Provider Onboarding
+name: AI Provider Onboarding
 description: Create an AI Model Provider in Kong AI Gateway 2.x
 
+title: "[AI PROVIDER] New Provider"
+
+labels:
+  - provider-onboarding
+
 body:
-  - type: dropdown
-    id: provider_type
+
+  - type: markdown
     attributes:
-      label: Provider Type
+      value: |
+        ## Kong AI Gateway 2.x Provider Onboarding
+        Select the provider and authentication configuration.
+        Do not enter actual API keys or tokens.
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
       options:
-        - OpenAI
-        - Azure
-        - Amazon Bedrock
-        - Google Gemini
-        - Anthropic
-        - Cohere
-        - Mistral
-        - Llama
+        - DEV
+        - QA
+        - PREPROD
+        - PROD
+    validations:
+      required: true
+
+  - type: input
+    id: display_name
+    attributes:
+      label: Display Name
+      placeholder: OpenAI Production
     validations:
       required: true
 
@@ -22,6 +39,59 @@ body:
     id: provider_name
     attributes:
       label: Provider Name
-      placeholder: aws-us
+      placeholder: my-openai-account
     validations:
       required: true
+
+  - type: dropdown
+    id: provider_type
+    attributes:
+      label: Provider Type
+      options:
+        - openai
+        - azure
+        - bedrock
+        - gemini
+        - anthropic
+        - cohere
+        - mistral
+        - llama
+        - huggingface
+        - xai
+        - deepseek
+        - ollama
+        - databricks
+        - sagemaker
+        - vllm
+    validations:
+      required: true
+
+  - type: dropdown
+    id: auth_type
+    attributes:
+      label: Authentication Type
+      options:
+        - basic
+        - aws
+        - azure
+        - gcp
+    validations:
+      required: true
+
+  - type: input
+    id: header_name
+    attributes:
+      label: Authentication Header Name
+      description: Used for basic authentication
+      placeholder: Authorization
+    validations:
+      required: false
+
+  - type: input
+    id: secret_name
+    attributes:
+      label: GitHub Secret Name
+      description: Enter the secret name, not its value
+      placeholder: OPENAI_AUTH_HEADER
+    validations:
+      required: false
