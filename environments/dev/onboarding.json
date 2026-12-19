@@ -18,6 +18,15 @@
       "policies": [],
       "type": "oauth"
     },
+    "qa": {
+      "custom_id": "aq",
+      "display_name": "qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "qa",
+      "policies": [],
+      "type": "oauth"
+    },
     "test1": {
       "custom_id": "test1",
       "display_name": "test1",
@@ -53,6 +62,13 @@
       "name": "arun-dev",
       "policies": []
     },
+    "qa": {
+      "display_name": "qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "qa",
+      "policies": []
+    },
     "test1": {
       "display_name": "test1",
       "labels": {},
@@ -76,6 +92,10 @@
     "arun-dev--arun-dev": {
       "consumer_key": "arun-dev",
       "group_key": "arun-dev"
+    },
+    "qa--qa": {
+      "consumer_key": "qa",
+      "group_key": "qa"
     },
     "test1--test1": {
       "consumer_key": "test1",
