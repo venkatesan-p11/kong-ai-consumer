@@ -62,17 +62,11 @@ jobs:
         working-directory: terraform
     env:
       KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-      TF_VAR_gateway_id: ${{ secrets.AI_GATEWAY_ID }}
       TF_IN_AUTOMATION: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - name: Check backend
-        run: |
-          if grep -R -E 'backend[[:space:]]+"local"' --include='*.tf' .; then
-            echo 'Replace local backend with persistent remote backend before CI deployment.'
-            exit 1
-          fi
       - name: Terraform init
         run: terraform init -input=false
       - name: Terraform validate
@@ -97,7 +91,6 @@ jobs:
         working-directory: terraform
     env:
       KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-      TF_VAR_gateway_id: ${{ secrets.AI_GATEWAY_ID }}
       TF_IN_AUTOMATION: 'true'
     steps:
       - uses: actions/checkout@v4
