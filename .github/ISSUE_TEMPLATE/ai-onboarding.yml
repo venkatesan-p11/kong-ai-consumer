@@ -36,6 +36,6 @@ body:
       label: Existing Consumer Group
       description: Select an existing group from Konnect
       options:
-        - None
+        - test
     validations:
       required: false
