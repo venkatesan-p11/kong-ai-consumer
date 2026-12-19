@@ -8,6 +8,15 @@
       "name": "AITEST-qa",
       "policies": [],
       "type": "oauth"
+    },
+    "dev-qa": {
+      "custom_id": "dev-qa",
+      "display_name": "dev-qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "dev-qa",
+      "policies": [],
+      "type": "oauth"
     }
   },
   "gateway_id": "96b9095f-d5d8-4a43-a5ef-ed20f25ee569",
@@ -18,12 +27,23 @@
       "managed_by": {},
       "name": "AITEST-qa",
       "policies": []
+    },
+    "dev-qa": {
+      "display_name": "dev-qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "dev-qa",
+      "policies": []
     }
   },
   "memberships": {
     "AITEST-qa--AITEST-qa": {
       "consumer_key": "AITEST-qa",
       "group_key": "AITEST-qa"
+    },
+    "dev-qa--dev-qa": {
+      "consumer_key": "dev-qa",
+      "group_key": "dev-qa"
     }
   }
 }
