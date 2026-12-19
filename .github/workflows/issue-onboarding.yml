@@ -7,34 +7,37 @@ on:
       - edited
 
 permissions:
-  contents: read
+  contents: write
   issues: write
   pull-requests: write
 
 jobs:
   onboarding:
-    if: github.event_name == 'issues'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      # Step 1: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           ref: main
 
-      - name: Save Issue body
+      # Step 2: Save GitHub Issue body
+      - name: Save Issue Body
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
           printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
 
-      - name: Update environment contract
+      # Step 3: Update selected environment JSON
+      - name: Update Environment Contract
         id: contract
         env:
           ISSUE_BODY_FILE: /tmp/issue-body.txt
         run: |
           python scripts/update_contract.py
 
+      # Step 4: Create Pull Request
       - name: Create Pull Request
         id: create_pr
         uses: peter-evans/create-pull-request@v7
@@ -43,13 +46,31 @@ jobs:
           base: main
           branch: onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
+
           title: "AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}"
+
           body: |
-            Kong AI Gateway onboarding.
+            Automated Kong AI Gateway onboarding.
 
             Issue: #${{ github.event.issue.number }}
+
             Environment: ${{ steps.contract.outputs.environment }}
 
-            Awaiting Terraform Plan and email approval.
+            Terraform Plan must pass before merging.
+
+            Closes #${{ github.event.issue.number }}
 
           commit-message: "Add AI Gateway onboarding configuration"
+
+      # Step 5: Enable automatic PR merge
+      - name: Enable Auto Merge
+        if: steps.create_pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+        run: |
+          gh pr merge "$PR_NUMBER" \
+            --auto \
+            --squash \
+            --delete-branch
