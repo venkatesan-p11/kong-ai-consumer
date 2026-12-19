@@ -7,11 +7,6 @@ terraform {
       version = ">= 3.26.0, < 4.0.0"
     }
 
-    konnect-beta = {
-      source  = "Kong/konnect"
-      version = "0.22.0"
-    }
-  }
 
   backend "local" {
     path = "terraform.tfstate"
