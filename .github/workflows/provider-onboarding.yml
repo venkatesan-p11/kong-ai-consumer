@@ -24,8 +24,10 @@ jobs:
   update-contract:
     if: >-
       github.event_name == 'issues' &&
-      (contains(github.event.issue.labels.*.name, 'provider-onboarding') ||
-       startsWith(github.event.issue.title, '[PROVIDER]'))
+      (
+        contains(github.event.issue.labels.*.name, 'provider-onboarding') ||
+        startsWith(github.event.issue.title, '[PROVIDER]')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: write
