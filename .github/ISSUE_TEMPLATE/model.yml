@@ -1,0 +1,55 @@
+name: AI Model Onboarding
+description: Request a Kong AI Gateway 2.x model and provider
+labels: [model-onboarding]
+body:
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options: [dev, qa, preprod, prod]
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options: [azure, openai, bedrock, gemini]
+    validations:
+      required: true
+  - type: input
+    id: model_name
+    attributes:
+      label: Model name
+      description: Unique gateway model name (lowercase letters, digits, hyphens)
+      placeholder: customer-chat
+    validations:
+      required: true
+  - type: input
+    id: upstream_model
+    attributes:
+      label: Upstream model identifier
+      description: Azure deployment name, OpenAI model, Bedrock model ID, or Gemini model
+      placeholder: gpt-4o
+    validations:
+      required: true
+  - type: input
+    id: provider_name
+    attributes:
+      label: Provider name
+      description: Unique provider name for this environment
+      placeholder: azure-eastus
+    validations:
+      required: true
+  - type: input
+    id: azure_instance
+    attributes:
+      label: Azure OpenAI resource name (Azure only)
+      placeholder: my-openai-resource
+  - type: input
+    id: aws_region
+    attributes:
+      label: AWS region (Bedrock only)
+      placeholder: us-east-1
+  - type: markdown
+    attributes:
+      value: 'Never paste credentials into an issue. Configure provider credentials in approved secret storage before applying.'
