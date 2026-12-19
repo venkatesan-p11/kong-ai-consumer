@@ -31,6 +31,7 @@ permissions:
   contents: read
 
 jobs:
+
   changed:
     runs-on: ubuntu-latest
 
@@ -63,26 +64,39 @@ jobs:
       matrix:
         environment: ${{ fromJson(needs.changed.outputs.environments) }}
 
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, kong-terraform]
 
     environment: ${{ matrix.environment }}
 
     concurrency:
-      group: terraform-plan-${{ matrix.environment }}
+      group: terraform-local-state-${{ matrix.environment }}
       cancel-in-progress: false
 
     steps:
+
+      # Step 1: Checkout
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Step 2: Install Terraform
       - name: Install Terraform
         uses: hashicorp/setup-terraform@v3
 
+      # Step 3: Initialize Terraform
       - name: Terraform Init
         working-directory: terraform
+        env:
+          STATE_ROOT: ${{ vars.STATE_ROOT }}
         run: |
-          terraform init -input=false
+          test -n "$STATE_ROOT" || exit 1
 
+          mkdir -p "$STATE_ROOT"
+
+          terraform init -input=false \
+            -backend-config="path=$STATE_ROOT/terraform.tfstate" \
+            -backend-config="workspace_dir=$STATE_ROOT/workspaces"
+
+      # Step 4: Select Workspace
       - name: Select Terraform Workspace
         working-directory: terraform
         env:
@@ -93,11 +107,13 @@ jobs:
 
           terraform workspace show
 
+      # Step 5: Validate
       - name: Terraform Validate
         working-directory: terraform
         run: |
           terraform validate
 
+      # Step 6: Terraform Plan
       - name: Terraform Plan
         working-directory: terraform
         env:
@@ -107,4 +123,29 @@ jobs:
         run: |
           terraform plan \
             -input=false \
-            -var-file="../environments/${TARGET_ENV}/onboarding.json"
+            -var-file="../environments/${TARGET_ENV}/onboarding.json" \
+            -out=tfplan
+
+      # Step 7: Terraform Apply
+      - name: Terraform Apply
+        if: |
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+
+        working-directory: terraform
+
+        env:
+          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+
+        run: |
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tfplan
+
+      # Step 8: Show Workspace
+      - name: Verify Terraform Workspace
+        working-directory: terraform
+        run: |
+          terraform workspace show
