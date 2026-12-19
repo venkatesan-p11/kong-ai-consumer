@@ -2,6 +2,8 @@ name: Terraform workspace deployment
 
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - "environments/**"
       - "terraform/**"
@@ -19,6 +21,8 @@ permissions:
   contents: read
 
 jobs:
+
+  # Step 1: Detect changed environment
   changed:
     name: Detect Environment
     runs-on: ubuntu-latest
@@ -27,12 +31,12 @@ jobs:
       environments: ${{ steps.select.outputs.environments }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Detect changed environment
+      - name: Detect Changed Environment
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -41,6 +45,7 @@ jobs:
         run: |
           python scripts/changed_envs.py
 
+  # Step 2: Terraform deployment
   terraform:
     name: Terraform ${{ matrix.environment }}
 
@@ -70,13 +75,17 @@ jobs:
         working-directory: terraform
 
     steps:
-      - name: Checkout repository
+
+      # Step 1: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # Step 2: Setup Terraform
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Verify configuration
+      # Step 3: Verify configuration
+      - name: Verify Environment Configuration
         env:
           STATE_ROOT: ${{ vars.STATE_ROOT }}
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
@@ -84,10 +93,22 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -n "$STATE_ROOT"
-          test -n "$KONNECT_TOKEN"
-          test -n "$KONNECT_SERVER_URL"
+          test -n "$STATE_ROOT" || {
+            echo "STATE_ROOT missing"
+            exit 1
+          }
 
+          test -n "$KONNECT_TOKEN" || {
+            echo "KONNECT_TOKEN missing"
+            exit 1
+          }
+
+          test -n "$KONNECT_SERVER_URL" || {
+            echo "KONNECT_SERVER_URL missing"
+            exit 1
+          }
+
+      # Step 4: Initialize Terraform
       - name: Terraform Init
         env:
           STATE_ROOT: ${{ vars.STATE_ROOT }}
@@ -100,6 +121,7 @@ jobs:
             -backend-config="path=$STATE_ROOT/terraform.tfstate" \
             -backend-config="workspace_dir=$STATE_ROOT/workspaces"
 
+      # Step 5: Select Terraform workspace
       - name: Select Terraform Workspace
         env:
           TARGET_ENV: ${{ matrix.environment }}
@@ -108,33 +130,41 @@ jobs:
 
           terraform workspace select -or-create "$TARGET_ENV"
 
+          echo "Selected workspace:"
           terraform workspace show
 
           test "$(terraform workspace show)" = "$TARGET_ENV"
 
+      # Step 6: Validate Terraform
       - name: Terraform Validate
         run: |
           terraform validate
 
+      # Step 7: Verify providers
       - name: Terraform Providers
         run: |
           terraform providers
 
+      # Step 8: Terraform Plan
       - name: Terraform Plan
         env:
           TARGET_ENV: ${{ matrix.environment }}
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
           KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
         run: |
+          set -euo pipefail
+
           terraform plan \
             -input=false \
             -var-file="../environments/${TARGET_ENV}/onboarding.json" \
             -out=tfplan
 
+      # Step 9: Display Terraform Plan
       - name: Show Terraform Plan
         run: |
           terraform show -no-color tfplan
 
+      # Step 10: Terraform Apply after merge
       - name: Terraform Apply
         if: |
           github.event_name == 'push' &&
@@ -144,8 +174,13 @@ jobs:
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
           KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
         run: |
-          terraform apply -input=false tfplan
+          set -euo pipefail
 
+          terraform apply \
+            -input=false \
+            tfplan
+
+      # Step 11: Verify workspace
       - name: Verify Workspace
         run: |
           terraform workspace show
