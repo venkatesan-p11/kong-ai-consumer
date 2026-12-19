@@ -1,0 +1,27 @@
+name: AI Provider Onboarding
+description: Create an AI Model Provider in Kong AI Gateway 2.x
+
+body:
+  - type: dropdown
+    id: provider_type
+    attributes:
+      label: Provider Type
+      options:
+        - OpenAI
+        - Azure
+        - Amazon Bedrock
+        - Google Gemini
+        - Anthropic
+        - Cohere
+        - Mistral
+        - Llama
+    validations:
+      required: true
+
+  - type: input
+    id: provider_name
+    attributes:
+      label: Provider Name
+      placeholder: aws-us
+    validations:
+      required: true
