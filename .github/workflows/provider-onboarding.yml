@@ -2,13 +2,13 @@ name: AI Provider Onboarding
 
 on:
   issues:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, labeled]
   push:
     branches: [main]
     paths:
-      - "terraform/providers.json"
-      - "modules/provider-onboarding/**"
-      - "terraform/*.tf"
+      - 'terraform/providers.json'
+      - 'modules/provider-onboarding/**'
+      - 'terraform/*.tf'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,8 @@ jobs:
   update-contract:
     if: >-
       github.event_name == 'issues' &&
-      contains(github.event.issue.labels.*.name, 'provider-onboarding')
+      (contains(github.event.issue.labels.*.name, 'provider-onboarding') ||
+       startsWith(github.event.issue.title, '[PROVIDER]'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -29,51 +30,47 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Save issue body
+      - name: Save issue body safely
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
-        run: |
-          printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/provider-issue.txt"
-      - name: Update provider JSON
+        run: printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/provider-issue.txt"
+      - name: Update contract
         env:
           ISSUE_BODY_FILE: ${{ runner.temp }}/provider-issue.txt
         run: python scripts/update_provider_contract.py
-      - name: Create provider contract pull request
+      - name: Create pull request
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.GH_PR_TOKEN }}
           add-paths: terraform/providers.json
-          commit-message: "chore: onboard AI provider from issue #${{ github.event.issue.number }}"
           branch: provider-onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
-          title: "AI provider onboarding: issue #${{ github.event.issue.number }}"
-          body: "Review provider contract and merge to trigger Terraform deployment."
+          commit-message: 'chore: update AI provider contract for issue #${{ github.event.issue.number }}'
+          title: 'AI provider onboarding #${{ github.event.issue.number }}'
+          body: 'Review provider configuration and merge into main to trigger Terraform.'
 
-  deploy:
+  plan:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    environment: provider-production-approval
     concurrency:
-      group: ai-provider-terraform-state
+      group: provider-terraform
       cancel-in-progress: false
-    permissions:
-      contents: read
+    defaults:
+      run:
+        working-directory: terraform
     env:
       KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
       TF_VAR_gateway_id: ${{ secrets.AI_GATEWAY_ID }}
       TF_IN_AUTOMATION: 'true'
-    defaults:
-      run:
-        working-directory: terraform
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
-      - name: Require persistent Terraform backend
+      - name: Check backend
         run: |
           if grep -R -E 'backend[[:space:]]+"local"' --include='*.tf' .; then
-            echo 'ERROR: local Terraform state is not safe on ephemeral GitHub runners. Configure a persistent remote backend first.'
+            echo 'Replace local backend with persistent remote backend before CI deployment.'
             exit 1
           fi
       - name: Terraform init
@@ -82,5 +79,34 @@ jobs:
         run: terraform validate
       - name: Terraform plan
         run: terraform plan -input=false -out=tfplan
-      - name: Terraform apply
-        run: terraform apply -input=false -auto-approve tfplan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: provider-tfplan
+          path: terraform/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: provider-apply-approval
+    concurrency:
+      group: provider-terraform-apply
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+      TF_VAR_gateway_id: ${{ secrets.AI_GATEWAY_ID }}
+      TF_IN_AUTOMATION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/download-artifact@v4
+        with:
+          name: provider-tfplan
+          path: terraform
+      - name: Terraform init
+        run: terraform init -input=false
+      - name: Terraform apply approved plan
+        run: terraform apply -input=false tfplan
