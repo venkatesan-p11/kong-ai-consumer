@@ -1,0 +1,86 @@
+name: AI Provider Onboarding
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  push:
+    branches: [main]
+    paths:
+      - "terraform/providers.json"
+      - "modules/provider-onboarding/**"
+      - "terraform/*.tf"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-contract:
+    if: >-
+      github.event_name == 'issues' &&
+      contains(github.event.issue.labels.*.name, 'provider-onboarding')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Save issue body
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/provider-issue.txt"
+      - name: Update provider JSON
+        env:
+          ISSUE_BODY_FILE: ${{ runner.temp }}/provider-issue.txt
+        run: python scripts/update_provider_contract.py
+      - name: Create provider contract pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          add-paths: terraform/providers.json
+          commit-message: "chore: onboard AI provider from issue #${{ github.event.issue.number }}"
+          branch: provider-onboarding/issue-${{ github.event.issue.number }}
+          delete-branch: true
+          title: "AI provider onboarding: issue #${{ github.event.issue.number }}"
+          body: "Review provider contract and merge to trigger Terraform deployment."
+
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    environment: provider-production-approval
+    concurrency:
+      group: ai-provider-terraform-state
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+      TF_VAR_gateway_id: ${{ secrets.AI_GATEWAY_ID }}
+      TF_IN_AUTOMATION: 'true'
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Require persistent Terraform backend
+        run: |
+          if grep -R -E 'backend[[:space:]]+"local"' --include='*.tf' .; then
+            echo 'ERROR: local Terraform state is not safe on ephemeral GitHub runners. Configure a persistent remote backend first.'
+            exit 1
+          fi
+      - name: Terraform init
+        run: terraform init -input=false
+      - name: Terraform validate
+        run: terraform validate
+      - name: Terraform plan
+        run: terraform plan -input=false -out=tfplan
+      - name: Terraform apply
+        run: terraform apply -input=false -auto-approve tfplan
