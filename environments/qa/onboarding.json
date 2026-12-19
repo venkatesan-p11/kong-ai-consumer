@@ -1,6 +1,29 @@
 {
+  "consumers": {
+    "AITEST-qa": {
+      "custom_id": "AITEST-qa",
+      "display_name": "AITEST-qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "AITEST-qa",
+      "policies": [],
+      "type": "oauth"
+    }
+  },
   "gateway_id": "96b9095f-d5d8-4a43-a5ef-ed20f25ee569",
-  "consumers": {},
-  "groups": {},
-  "memberships": {}
+  "groups": {
+    "AITEST-qa": {
+      "display_name": "AITEST-qa",
+      "labels": {},
+      "managed_by": {},
+      "name": "AITEST-qa",
+      "policies": []
+    }
+  },
+  "memberships": {
+    "AITEST-qa--AITEST-qa": {
+      "consumer_key": "AITEST-qa",
+      "group_key": "AITEST-qa"
+    }
+  }
 }
