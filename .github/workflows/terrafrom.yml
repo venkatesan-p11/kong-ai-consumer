@@ -1,27 +1,48 @@
 name: Terraform workspace deployment
+
 on:
   pull_request:
-    paths: ['environments/**','terraform/**','modules/**']
+    paths:
+      - "environments/**"
+      - "terraform/**"
+      - "modules/**"
+
   push:
-    branches: [main]
-    paths: ['environments/**','terraform/**','modules/**']
+    branches:
+      - main
+    paths:
+      - "environments/**"
+      - "terraform/**"
+      - "modules/**"
+
   workflow_dispatch:
     inputs:
       environment:
         description: Target environment
         required: true
         type: choice
-        options: [dev, qa, preprod, prod]
+        options:
+          - dev
+          - qa
+          - preprod
+          - prod
+
 permissions:
   contents: read
+
 jobs:
   changed:
     runs-on: ubuntu-latest
+
     outputs:
       environments: ${{ steps.select.outputs.environments }}
+
     steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Select affected environments
         id: select
         env:
@@ -31,47 +52,59 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           python scripts/changed_envs.py
+
   terraform:
     needs: changed
+
     if: needs.changed.outputs.environments != '[]'
+
     strategy:
       fail-fast: false
       matrix:
         environment: ${{ fromJson(needs.changed.outputs.environments) }}
-    runs-on: [self-hosted, linux, kong-terraform]
+
+    runs-on: ubuntu-latest
+
     environment: ${{ matrix.environment }}
+
     concurrency:
-      group: terraform-local-state-${{ matrix.environment }}
+      group: terraform-plan-${{ matrix.environment }}
       cancel-in-progress: false
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - name: Initialize and select persistent workspace
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
         working-directory: terraform
-        env:
-          STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
         run: |
-          test -n "$STATE_ROOT" || { echo 'Set persistent STATE_ROOT variable'; exit 1; }
-          mkdir -p "$STATE_ROOT"
-          terraform init -input=false -backend-config="path=$STATE_ROOT/terraform.tfstate" -backend-config="workspace_dir=$STATE_ROOT/workspaces"
-          terraform workspace select "$TF_WORKSPACE" || terraform workspace new "$TF_WORKSPACE"
-      - name: Terraform plan
+          terraform init -input=false
+
+      - name: Select Terraform Workspace
         working-directory: terraform
         env:
-          STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
-          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+          TARGET_ENV: ${{ matrix.environment }}
+        run: |
+          terraform workspace select "$TARGET_ENV" \
+            || terraform workspace new "$TARGET_ENV"
+
+          terraform workspace show
+
+      - name: Terraform Validate
+        working-directory: terraform
         run: |
           terraform validate
-          terraform plan -input=false -var-file="../environments/${TF_WORKSPACE}/onboarding.json" -out=tfplan
-      - name: Terraform apply after merge and approval
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+      - name: Terraform Plan
         working-directory: terraform
         env:
-          STATE_ROOT: ${{ vars.STATE_ROOT }}
-          TF_WORKSPACE: ${{ matrix.environment }}
+          TARGET_ENV: ${{ matrix.environment }}
           KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
           KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
-        run: terraform apply -input=false tfplan
+        run: |
+          terraform plan \
+            -input=false \
+            -var-file="../environments/${TARGET_ENV}/onboarding.json"
