@@ -1,0 +1,41 @@
+name: AI Gateway Consumer and Group onboarding
+description: Select environment and onboard Consumer with optional Consumer Group
+labels: [ai-onboarding]
+body:
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Select the target environment
+      options: [dev, qa, preprod, prod]
+    validations: {required: true}
+  - type: input
+    id: gateway_id
+    attributes: {label: AI Gateway ID, placeholder: UUID}
+    validations: {required: true}
+  - type: input
+    id: consumer_name
+    attributes: {label: Consumer name, value: test}
+    validations: {required: true}
+  - type: input
+    id: consumer_display_name
+    attributes: {label: Consumer display name, value: test}
+    validations: {required: true}
+  - type: input
+    id: custom_id
+    attributes: {label: OAuth custom ID, value: azpxyvxydydy}
+    validations: {required: true}
+  - type: dropdown
+    id: consumer_type
+    attributes: {label: Consumer type, options: [oauth, api-key]}
+    validations: {required: true}
+  - type: dropdown
+    id: group_action
+    attributes: {label: Group action, options: [existing, create, none]}
+    validations: {required: true}
+  - type: input
+    id: group_name
+    attributes: {label: Group name (for create), value: conusmergroup}
+  - type: input
+    id: existing_group_id
+    attributes: {label: Existing group UUID (for existing), placeholder: 'See bot comment listing existing groups'}
