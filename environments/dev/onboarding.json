@@ -1,5 +1,14 @@
 {
   "consumers": {
+    "aitest": {
+      "custom_id": "aitest",
+      "display_name": "aitest",
+      "labels": {},
+      "managed_by": {},
+      "name": "aitest",
+      "policies": [],
+      "type": "oauth"
+    },
     "arun-dev": {
       "custom_id": "arun-dev",
       "display_name": "arun-dev",
@@ -30,6 +39,13 @@
   },
   "gateway_id": "d4681a58-7051-4f88-891a-54fc4c39eaf8",
   "groups": {
+    "aitest": {
+      "display_name": "aitest",
+      "labels": {},
+      "managed_by": {},
+      "name": "aitest",
+      "policies": []
+    },
     "arun-dev": {
       "display_name": "arun-dev",
       "labels": {},
@@ -53,6 +69,10 @@
     }
   },
   "memberships": {
+    "aitest--aitest": {
+      "consumer_key": "aitest",
+      "group_key": "aitest"
+    },
     "arun-dev--arun-dev": {
       "consumer_key": "arun-dev",
       "group_key": "arun-dev"
