@@ -16,7 +16,6 @@ def update(root,body):
  if x['group_action'] not in ('none','create','existing'):raise ValueError('Invalid group action')
  if not x['consumer_name'] or not x['consumer_display_name']:raise ValueError('Missing consumer name or display name')
  if x['group_action']=='create' and not x['group_name']:raise ValueError('Group name required')
- if x['group_action']=='existing':uuid.UUID(x['existing_group_id'])
  if x["group_action"] == "existing" and x["existing_group"] in ("", "None"): raise ValueError("Select an existing Consumer Group")
  path=root/'environments'/env/'onboarding.json';contract=json.loads(path.read_text())
  if contract['gateway_id'].startswith('REPLACE_WITH_'):raise ValueError('Configure gateway_id in '+str(path))
