@@ -8,7 +8,7 @@ terraform {
     }
 
     konnect-beta = {
-      source  = "Kong/konnect-beta"
+      source  = "Kong/konnect"
       version = "0.22.0"
     }
   }
