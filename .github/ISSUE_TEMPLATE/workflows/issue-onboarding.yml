@@ -1,0 +1,42 @@
+name: Issue onboarding to contract PR
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  request:
+    if: contains(github.event.issue.labels.*.name, 'ai-onboarding')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write issue body
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: printf '%s' "$BODY" > /tmp/issue-body.txt
+      - name: List existing groups (best effort)
+        if: github.event.action == 'opened'
+        continue-on-error: true
+        env:
+          ISSUE_BODY_FILE: /tmp/issue-body.txt
+          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          python scripts/list_groups.py > /tmp/groups.txt
+          gh issue comment "$ISSUE_NUMBER" --body-file /tmp/groups.txt
+      - name: Update selected contract
+        id: contract
+        env:
+          ISSUE_BODY_FILE: /tmp/issue-body.txt
+        run: python scripts/update_contract.py
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.PR_TOKEN }}
+          branch: onboarding/issue-${{ github.event.issue.number }}
+          title: 'AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}'
+          body: 'Review contract and Terraform plan before merging. Closes #${{ github.event.issue.number }}'
+          commit-message: 'Onboard AI consumer from issue #${{ github.event.issue.number }}'
