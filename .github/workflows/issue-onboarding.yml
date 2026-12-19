@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
       # Step 1: Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -31,7 +30,7 @@ jobs:
         run: |
           printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
 
-      # Step 3: Validate GitHub token
+      # Step 3: Verify PR token
       - name: Verify PR Token
         env:
           PR_TOKEN: ${{ secrets.PR_TOKEN }}
@@ -41,9 +40,9 @@ jobs:
             exit 1
           fi
 
-          echo "PR_TOKEN configured successfully"
+          echo "PR_TOKEN is configured"
 
-      # Step 4: Update selected environment JSON
+      # Step 4: Update environment JSON
       - name: Update Environment Contract
         id: contract
         env:
@@ -60,10 +59,39 @@ jobs:
           base: main
           branch: onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
-
           title: "AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}"
-
           body: |
             Automated Kong AI Gateway Consumer onboarding.
 
-            Issue: #${{ github.event.issue.number
+            Issue: #${{ github.event.issue.number }}
+
+            Environment: ${{ steps.contract.outputs.environment }}
+
+            Terraform Plan must pass before merging.
+
+            Closes #${{ github.event.issue.number }}
+
+          commit-message: "Add AI Gateway Consumer onboarding"
+
+      # Step 6: Enable automatic PR merge
+      - name: Enable Auto Merge
+        if: steps.create_pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.PR_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+        run: |
+          gh pr merge "$PR_NUMBER" \
+            --auto \
+            --squash \
+            --delete-branch
+
+      # Step 7: Display result
+      - name: Show Onboarding Result
+        env:
+          TARGET_ENV: ${{ steps.contract.outputs.environment }}
+          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
+        run: |
+          echo "Environment: $TARGET_ENV"
+          echo "Pull Request: $PR_NUMBER"
+          echo "Onboarding workflow completed"
