@@ -14,6 +14,7 @@ on:
       environment:
         description: Environment to plan
         required: true
+        default: dev
         type: choice
         options: [dev, qa, preprod, prod]
 
@@ -21,6 +22,9 @@ permissions:
   contents: read
 
 jobs:
+  update_contract:
+    name: Update onboarding contract from issue
+    if: github.event_name == 'issues'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,17 +55,22 @@ jobs:
           body: 'Review the environment onboarding.json change. Merge to run Terraform plan.'
 
   plan:
+    name: Terraform plan (no apply)
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: terraform
     env:
       KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
       KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
+      TF_VAR_konnect_token: ${{ secrets.KONNECT_TOKEN }}
       TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
@@ -71,7 +80,10 @@ jobs:
           REQUESTED_ENV: ${{ inputs.environment }}
         run: |
           ENV_NAME="${REQUESTED_ENV:-dev}"
-          case "$ENV_NAME" in dev|qa|preprod|prod) ;; *) echo 'Invalid environment'; exit 1;; esac
+          case "$ENV_NAME" in
+            dev|qa|preprod|prod) ;;
+            *) echo 'Invalid environment'; exit 1 ;;
+          esac
           echo "name=$ENV_NAME" >> "$GITHUB_OUTPUT"
       - name: Check onboarding contract and credentials
         env:
@@ -80,13 +92,18 @@ jobs:
           test -n "$KONNECT_TOKEN" || { echo 'KONNECT_TOKEN missing'; exit 1; }
           test -n "$KONNECT_SERVER_URL" || { echo 'KONNECT_SERVER_URL missing'; exit 1; }
           python - "$ENV_NAME" <<'PY'
-          import json, pathlib, sys
+          import json
+          from pathlib import Path
+          import sys
           env = sys.argv[1]
-          p = pathlib.Path('../environments') / env / 'onboarding.json'
+          p = Path('../environments') / env / 'onboarding.json'
           d = json.loads(p.read_text())
-          assert d.get('gateway_id'), f'Missing gateway_id in {p}'
+          if not isinstance(d, dict) or not d.get('gateway_id'):
+              raise ValueError(f'Missing gateway_id in {p}')
           print(f'Contract valid: {p}')
           PY
+      - name: Terraform format check
+        run: terraform fmt -check -recursive
       - name: Terraform init
         run: terraform init -input=false
       - name: Terraform validate
@@ -100,6 +117,6 @@ jobs:
           name: provider-tfplan-${{ steps.target.outputs.name }}
           path: terraform/tfplan
           retention-days: 1
+          if-no-files-found: error
 
-# Apply is intentionally omitted until existing Terraform state is persisted
-# and the provider authentication placeholders are resolved securely.
+# Apply omitted until a persistent Terraform backend and secure authentication are configured.
