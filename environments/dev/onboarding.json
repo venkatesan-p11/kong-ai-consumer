@@ -1,6 +1,29 @@
 {
+  "consumers": {
+    "test1": {
+      "custom_id": "test1",
+      "display_name": "test1",
+      "labels": {},
+      "managed_by": {},
+      "name": "test1",
+      "policies": [],
+      "type": "oauth"
+    }
+  },
   "gateway_id": "d4681a58-7051-4f88-891a-54fc4c39eaf8",
-  "consumers": {},
-  "groups": {},
-  "memberships": {}
+  "groups": {
+    "test1": {
+      "display_name": "test1",
+      "labels": {},
+      "managed_by": {},
+      "name": "test1",
+      "policies": []
+    }
+  },
+  "memberships": {
+    "test1--test1": {
+      "consumer_key": "test1",
+      "group_key": "test1"
+    }
+  }
 }
