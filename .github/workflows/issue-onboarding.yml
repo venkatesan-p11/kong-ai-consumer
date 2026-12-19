@@ -7,62 +7,48 @@ on:
       - edited
 
 permissions:
-  contents: write
+  contents: read
   issues: write
-  pull-requests: write
 
 jobs:
-  request:
+  onboarding:
+    if: contains(github.event.issue.labels.*.name, 'ai-onboarding')
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Checkout repository
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
-      # Step 2: Save GitHub Issue body
-      - name: Write issue body
+      - name: Save Issue body
         env:
-          BODY: ${{ github.event.issue.body }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          printf '%s' "$BODY" > /tmp/issue-body.txt
+          printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
 
-      # Step 3: Retrieve existing Consumer Groups
-      - name: List existing groups
-        if: github.event.action == 'opened'
-        continue-on-error: true
-        env:
-          ISSUE_BODY_FILE: /tmp/issue-body.txt
-          KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-          KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          python scripts/list_groups.py > /tmp/groups.txt
-          gh issue comment "$ISSUE_NUMBER" \
-            --body-file /tmp/groups.txt
-
-      # Step 4: Update selected environment JSON
-      - name: Update selected contract
+      - name: Update environment contract
         id: contract
         env:
           ISSUE_BODY_FILE: /tmp/issue-body.txt
         run: |
           python scripts/update_contract.py
 
-      # Step 5: Create Pull Request
-      - name: Create pull request
+      - name: Create Pull Request
+        id: create_pr
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.PR_TOKEN }}
+          base: main
           branch: onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
           title: "AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}"
           body: |
-            Automated Kong AI Gateway Consumer onboarding.
+            Kong AI Gateway onboarding.
 
+            Issue: #${{ github.event.issue.number }}
             Environment: ${{ steps.contract.outputs.environment }}
 
-            Review the JSON configuration and Terraform plan
-            before merging.
-          commit-message: "Add AI Gateway Consumer onboarding"
+            Awaiting Terraform Plan and email approval.
+
+          commit-message: "Add AI Gateway onboarding configuration"
