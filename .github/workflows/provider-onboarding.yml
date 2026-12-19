@@ -6,10 +6,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'terraform/providers.json'
+      - 'environments/**/onboarding.json'
       - 'modules/provider-onboarding/**'
-      - 'terraform/*.tf'
+      - 'terraform/**'
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to plan
+        required: true
+        type: choice
+        options: [dev, qa, preprod, prod]
 
 permissions:
   contents: read
@@ -30,76 +36,75 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Save issue body safely
+      - name: Save issue body
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: printf '%s' "$ISSUE_BODY" > "$RUNNER_TEMP/provider-issue.txt"
-      - name: Update contract
+      - name: Update environment onboarding contract
         env:
           ISSUE_BODY_FILE: ${{ runner.temp }}/provider-issue.txt
         run: python scripts/update_provider_contract.py
-      - name: Create pull request
+      - name: Create contract PR
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GH_PR_TOKEN }}
-          add-paths: terraform/providers.json
+          add-paths: 'environments/**/onboarding.json'
           branch: provider-onboarding/issue-${{ github.event.issue.number }}
           delete-branch: true
-          commit-message: 'chore: update AI provider contract for issue #${{ github.event.issue.number }}'
+          commit-message: 'chore: onboard AI provider issue #${{ github.event.issue.number }}'
           title: 'AI provider onboarding #${{ github.event.issue.number }}'
-          body: 'Review provider configuration and merge into main to trigger Terraform.'
+          body: 'Review the environment onboarding.json change. Merge to run Terraform plan.'
 
   plan:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    concurrency:
-      group: provider-terraform
-      cancel-in-progress: false
     defaults:
       run:
         working-directory: terraform
     env:
       KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
+      KONNECT_SERVER_URL: ${{ vars.KONNECT_SERVER_URL }}
       TF_IN_AUTOMATION: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
-      - name: Check backend
+      - name: Determine environment
+        id: target
+        env:
+          REQUESTED_ENV: ${{ inputs.environment }}
+        run: |
+          ENV_NAME="${REQUESTED_ENV:-dev}"
+          case "$ENV_NAME" in dev|qa|preprod|prod) ;; *) echo 'Invalid environment'; exit 1;; esac
+          echo "name=$ENV_NAME" >> "$GITHUB_OUTPUT"
+      - name: Check onboarding contract and credentials
+        env:
+          ENV_NAME: ${{ steps.target.outputs.name }}
+        run: |
+          test -n "$KONNECT_TOKEN" || { echo 'KONNECT_TOKEN missing'; exit 1; }
+          test -n "$KONNECT_SERVER_URL" || { echo 'KONNECT_SERVER_URL missing'; exit 1; }
+          python - "$ENV_NAME" <<'PY'
+          import json, pathlib, sys
+          env = sys.argv[1]
+          p = pathlib.Path('../environments') / env / 'onboarding.json'
+          d = json.loads(p.read_text())
+          assert d.get('gateway_id'), f'Missing gateway_id in {p}'
+          print(f'Contract valid: {p}')
+          PY
       - name: Terraform init
         run: terraform init -input=false
       - name: Terraform validate
         run: terraform validate
-      - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan
+      - name: Terraform plan (no apply)
+        env:
+          ENV_NAME: ${{ steps.target.outputs.name }}
+        run: terraform plan -input=false -var="environment=$ENV_NAME" -out=tfplan
       - uses: actions/upload-artifact@v4
         with:
-          name: provider-tfplan
+          name: provider-tfplan-${{ steps.target.outputs.name }}
           path: terraform/tfplan
           retention-days: 1
 
-  apply:
-    needs: plan
-    runs-on: ubuntu-latest
-    environment: provider-apply-approval
-    concurrency:
-      group: provider-terraform-apply
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: terraform
-    env:
-      KONNECT_TOKEN: ${{ secrets.KONNECT_TOKEN }}
-      TF_IN_AUTOMATION: 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - uses: actions/download-artifact@v4
-        with:
-          name: provider-tfplan
-          path: terraform
-      - name: Terraform init
-        run: terraform init -input=false
-      - name: Terraform apply approved plan
-        run: terraform apply -input=false tfplan
+# Apply is intentionally omitted until existing Terraform state is persisted
+# and the provider authentication placeholders are resolved securely.
