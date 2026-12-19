@@ -7,7 +7,7 @@ body:
     attributes:
       label: Environment
       description: Select the target environment
-      options: [dev, qa, preprod, prod]
+      options: [dev, qa, preprod, prod,None]
     validations: {required: true}
   - type: input
     id: gateway_id
