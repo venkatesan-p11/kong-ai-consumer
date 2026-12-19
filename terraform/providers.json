@@ -1,0 +1,78 @@
+resource "konnect_ai_gateway_model_provider" "bedrock" {
+  provider = konnect-beta
+
+  for_each = local.bedrock
+
+  gateway_id = var.ai_gateway_id
+
+  bedrock = {
+    name         = each.value.name
+    display_name = each.value.display_name
+
+    config = {
+      auth = {
+        aws = {
+          access_key_id     = var.aws_access_key_id
+          secret_access_key = var.aws_secret_access_key
+        }
+      }
+    }
+  }
+}
+
+resource "konnect_ai_gateway_model_provider" "azure" {
+  provider = konnect-beta
+
+  for_each = local.azure
+
+  gateway_id = var.ai_gateway_id
+
+  azure = {
+    name         = each.value.name
+    display_name = each.value.display_name
+
+    config = {
+      auth = {
+        headers = each.value.config.auth.headers
+      }
+    }
+  }
+}
+
+resource "konnect_ai_gateway_model_provider" "gemini" {
+  provider = konnect-beta
+
+  for_each = local.gemini
+
+  gateway_id = var.ai_gateway_id
+
+  gemini = {
+    name         = each.value.name
+    display_name = each.value.display_name
+
+    config = {
+      auth = {
+        headers = each.value.config.auth.headers
+      }
+    }
+  }
+}
+
+resource "konnect_ai_gateway_model_provider" "openai" {
+  provider = konnect-beta
+
+  for_each = local.openai
+
+  gateway_id = var.ai_gateway_id
+
+  openai = {
+    name         = each.value.name
+    display_name = each.value.display_name
+
+    config = {
+      auth = {
+        headers = each.value.config.auth.headers
+      }
+    }
+  }
+}
