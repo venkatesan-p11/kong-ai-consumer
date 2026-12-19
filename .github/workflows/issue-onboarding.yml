@@ -13,9 +13,11 @@ permissions:
 
 jobs:
   onboarding:
+    name: AI Gateway Consumer Onboarding
     runs-on: ubuntu-latest
 
     steps:
+
       # Step 1: Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -29,7 +31,19 @@ jobs:
         run: |
           printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
 
-      # Step 3: Update selected environment JSON
+      # Step 3: Validate GitHub token
+      - name: Verify PR Token
+        env:
+          PR_TOKEN: ${{ secrets.PR_TOKEN }}
+        run: |
+          if [ -z "$PR_TOKEN" ]; then
+            echo "ERROR: PR_TOKEN secret is missing"
+            exit 1
+          fi
+
+          echo "PR_TOKEN configured successfully"
+
+      # Step 4: Update selected environment JSON
       - name: Update Environment Contract
         id: contract
         env:
@@ -37,7 +51,7 @@ jobs:
         run: |
           python scripts/update_contract.py
 
-      # Step 4: Create Pull Request
+      # Step 5: Create Pull Request
       - name: Create Pull Request
         id: create_pr
         uses: peter-evans/create-pull-request@v7
@@ -50,27 +64,6 @@ jobs:
           title: "AI onboarding ${{ steps.contract.outputs.environment }} #${{ github.event.issue.number }}"
 
           body: |
-            Automated Kong AI Gateway onboarding.
+            Automated Kong AI Gateway Consumer onboarding.
 
-            Issue: #${{ github.event.issue.number }}
-
-            Environment: ${{ steps.contract.outputs.environment }}
-
-            Terraform Plan must pass before merging.
-
-            Closes #${{ github.event.issue.number }}
-
-          commit-message: "Add AI Gateway onboarding configuration"
-
-      # Step 5: Enable automatic PR merge
-      - name: Enable Auto Merge
-        if: steps.create_pr.outputs.pull-request-number != ''
-        env:
-          GH_TOKEN: ${{ secrets.PR_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
-        run: |
-          gh pr merge "$PR_NUMBER" \
-            --auto \
-            --squash \
-            --delete-branch
+            Issue: #${{ github.event.issue.number
